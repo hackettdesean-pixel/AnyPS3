@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
     CHECK(r3 == 42 && steps == 4);
     CHECK(anyps3_lib_call(machine, 0x10000, 0x20080, args, &r3, &steps) == 0);
     CHECK(r3 == 42 && steps == 4);
-    CHECK(anyps3_lib_map(machine, 0x30000, 0x1000, 3) == 0);
+    CHECK(anyps3_lib_map(machine, 0x30000, 0x1000, 6) == 0);
     const std::uint8_t be[4] = {0x12, 0x34, 0x56, 0x78};
     CHECK(anyps3_lib_write_bytes(machine, 0x30000, be, 4) == 0);
     int ok = 0;

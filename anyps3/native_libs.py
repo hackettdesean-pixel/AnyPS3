@@ -56,7 +56,9 @@ void anyps3_lib_destroy(Anyps3LibMachine* machine);
 /* Load the verified ELF image into guest memory (byte order stays guest-side). */
 int anyps3_lib_load_image(Anyps3LibMachine* machine, const char* path);
 
-/* Map zeroed guest RAM. flags: 1=read, 2=write, 4=execute (PT_LOAD style). */
+/* Map zeroed guest RAM. flags use PS3 ELF p_flags: 1=execute, 2=write,
+ * 4=read (a readable+writable mapping is 6). Execute+write is rejected as
+ * self-modifying guest code. */
 int anyps3_lib_map(Anyps3LibMachine* machine, uint64_t base, uint64_t size, uint32_t flags);
 
 /* Raw guest byte access. Each byte is copied through guest memory dispatch. */
@@ -346,14 +348,17 @@ def build_library(bundle: Path, output: Path, *, jobs: int | None = None, shared
     # The generated program's main() is renamed so the translation unit can be
     # archived and linked into a host application; the C ABI above is the only
     # public entry surface.
-    flags = ['-std=c++17', '-O2', '-fPIC', '-ffunction-sections', '-fdata-sections',
+    flags = ['-std=c++17', '-D_GNU_SOURCE', '-O2', '-fPIC', '-ffunction-sections', '-fdata-sections',
              '-fvisibility=hidden', '-pthread', '-I', str(bundle), '-I', str(output),
              *(extra_flags or [])]
     compile_items: list[tuple[Path, str, list[str]]] = []
     for source in sources:
         extra = ['-Dmain=anyps3_embedded_program_main'] if source.name == 'program.cpp' else []
         compile_items.append((source, source.name, extra))
-    compile_items.append((facade, 'anyps3_lib.cpp', []))
+    # The facade defines the public C ABI; keep its symbols default-visible so
+    # the version-script shared link can export them. All other generated
+    # symbols stay hidden and are localized in the combined object below.
+    compile_items.append((facade, 'anyps3_lib.cpp', ['-fvisibility=default']))
 
     def compile_one(item: tuple[Path, str, list[str]]) -> tuple[Path, Path]:
         source, name, extra = item
