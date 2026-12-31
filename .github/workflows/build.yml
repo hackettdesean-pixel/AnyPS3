@@ -98,6 +98,54 @@ jobs:
             build-libs/anyps3_lib.h
             build-libs/libs.json
 
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++
+
+      - name: Build library and run C ABI microbenchmarks
+        run: |
+          python3 -m anyps3 demo -o answer42.elf
+          python3 -m anyps3 libs --demo --shared -o build-libs
+          cc -std=c11 -O2 -I build-libs -c benchmarks/bench_lib.c -o build-libs/bench.o
+          c++ build-libs/bench.o build-libs/libanyps3.a -pthread -o build-libs/bench-static
+          c++ build-libs/bench.o -Lbuild-libs -Wl,-rpath,"$PWD/build-libs" -lanyps3 -pthread -o build-libs/bench-shared
+          {
+            echo "## AnyPS3 library benchmark (${{ matrix.arch }}, ${{ matrix.runner }})"
+            echo '```'
+            echo "--- static archive ---"
+            ./build-libs/bench-static answer42.elf
+            echo "--- shared library ---"
+            ./build-libs/bench-shared answer42.elf
+            echo "CPU: $(grep -m1 'model name' /proc/cpuinfo || uname -p)"
+            echo '```'
+          } | tee bench-results.txt
+          cat bench-results.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: anyps3-bench-${{ matrix.arch }}
+          path: bench-results.txt
+
   android-libs:
     runs-on: ubuntu-latest
     steps:
