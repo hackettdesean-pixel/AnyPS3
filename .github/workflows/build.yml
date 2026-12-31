@@ -1,0 +1,39 @@
+name: AnyPS3 PC Build Check
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ cmake ninja-build
+
+      - name: Build and run PPU demo (answer42)
+        run: |
+          mkdir -p build
+          python3 -m anyps3 demo -o build/answer42.elf
+          python3 -m anyps3 recompile build/answer42.elf -o build/answer42.cpp
+          c++ -std=c++17 -O2 build/answer42.cpp -o build/answer42
+          ./build/answer42
+
+      - name: Upload demo outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: anyps3-demo
+          path: |
+            build/answer42.elf
+            build/answer42.cpp
+            build/answer42
