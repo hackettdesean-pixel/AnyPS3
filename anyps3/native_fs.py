@@ -15,6 +15,7 @@ TYPES = r'''
 #include <thread>
 #include <vector>
 #include <sys/uio.h>
+#include <sys/syscall.h>
 struct NativeFilesystem {
     struct Error {std::uint32_t code;};
     static std::uint32_t host_error(int code){
@@ -293,7 +294,13 @@ static bool native_fs_read_cached(int fd,std::vector<std::uint8_t>& bytes,std::i
 #if defined(__linux__) && defined(RWF_NOWAIT)
     while(std::size_t(count)<bytes.size()){
         iovec part{bytes.data()+count,bytes.size()-std::size_t(count)};
+#if defined(__GLIBC__)
         const auto n=::preadv2(fd,&part,1,-1,RWF_NOWAIT);
+#elif defined(SYS_preadv2)
+        const auto n=::syscall(SYS_preadv2,fd,&part,1,-1,RWF_NOWAIT);
+#else
+        (void)part;return false;
+#endif
         if(n<0){if(errno==EINTR)continue;return false;}
         if(!n){ // End of file, unless the kernel (5.9/5.10) answers 0 for data that is not cached: only the size decides.
             struct stat info{};const auto at=::lseek(fd,0,SEEK_CUR);
