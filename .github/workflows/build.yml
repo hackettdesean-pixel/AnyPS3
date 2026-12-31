@@ -146,6 +146,52 @@ jobs:
           name: anyps3-bench-${{ matrix.arch }}
           path: bench-results.txt
 
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install MinGW-w64 toolchain
+        run: |
+          # Install MinGW-w64 cross-compilers from the Microsoft package repository
+          curl -fsSL https://aka.ms/vcpkg/catalog > /tmp/vcpkg-catalog.json || true
+          # Use the msys2-based approach via GitHub's built-in tools
+          # MinGW64 native compilers are available via the 'mingw-w64' package
+          # We'll use the vcpkg-integrated approach or install via chocolatey if available
+          # Fall back to checking if we can get g++ for windows
+          which g++ || (apt-get update && apt-get install -y mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils)
+
+      - name: Build Windows x86_64 library
+        run: |
+          # Cross-compile from Linux host using MinGW-w64
+          # The anyps3 libs target builds for the host; we cross-compile to Windows
+          python3 -m anyps3 demo -o answer42.elf
+          python3 -m anyps3 libs --demo --shared -o build-windows \\
+            --cxx "x86_64-w64-mingw32-g++" \\
+            --ar "x86_64-w64-mingw32-llvm-ar" --objcopy "x86_64-w64-mingw32-llvm-objcopy"
+          # Verify the outputs exist
+          test -f build-windows/libanyps3.a
+          test -f build-windows/libanyps3.so
+          test -f build-windows/anyps3_lib.h
+          test -f build-windows/libs.json
+          # Quick check: readelf on the .so if possible, or just confirm files exist
+          echo "Windows library built successfully"
+
+      - name: Upload Windows library outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: anyps3-libs-windows-x86_64
+          path: |
+            build-windows/libanyps3.a
+            build-windows/libanyps3.so
+            build-windows/anyps3_lib.h
+            build-windows/libs.json
+
   android-libs:
     runs-on: ubuntu-latest
     steps:

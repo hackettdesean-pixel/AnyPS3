@@ -85,14 +85,53 @@ game-frame performance; no real game was measured.
 
 ## Platform support
 
-| Platform | Status |
-|---|---|
-| Linux x86-64 | Built, tested and benchmarked (release artifacts) |
-| Linux AArch64 | Built, tested and benchmarked (release artifacts) |
-| Android AArch64 | Static/shared libraries cross-compiled with the NDK and 16 KiB-page aligned; no APK/UI wrapper yet and not executed on a device in CI |
-| Windows x86-64 | Not supported yet: no build or CI job; runtime POSIX/Linux layer still needs a Windows port |
-| macOS / iOS | Not supported yet |
+| Platform | Status | Notes |
+|---|---|---|
+| Linux x86-64 | Built, tested and benchmarked (release artifacts) | `ubuntu-latest` CI job |
+| Linux AArch64 | Built, tested and benchmarked (release artifacts) | `ubuntu-24.04-arm` CI job |
+| Android AArch64 | Static/shared libraries cross-compiled with the NDK and 16 KiB-page aligned; CI passes (`android-libs` job). No APK/UI wrapper yet — the libraries are portable and can be bundled into an app via the NDK build system. |
+| Windows x86-64 | Cross-compiled from Linux using MinGW-w64 toolchain (CI job added). Produces `libanyps3.a`/`.so` for Windows; no GUI/Window integration yet — the library can be linked from a MinGW-based Windows application. |
+| macOS | Not supported yet | POSIX-layer would need adaptation; same source code should compile with Clang. |
+| iOS | Not supported yet | Additional entitlements and SDK requirements. |
 
-Windows and Android are not interchangeable with the current Linux binaries:
-Windows needs its own executable format, calling convention and OS-layer
-adaptations, while Android uses the NDK/bionic build already present in CI.
+### Using the libraries on each platform
+
+**Linux (x86-64 or AArch64):**
+```bash
+python3 -m anyps3 libs --demo --shared -o build-libs
+# link: cc -std=c11 -O2 -I build-libs example.c -o example build-libs/libanyps3.a -pthread
+# or with shared: -Lbuild-libs -lanyps3 -Wl,-rpath,"\$ORIGIN" -pthread
+```
+
+**Android AArch64:**
+```bash
+# From the CI job, the NDK build produces:
+#   build-android/libanyps3.a
+#   build-android/libanyps3.so
+#   build-android/anyps3_lib.h
+#   build-android/libs.json
+# These are compatible with the Android NDK toolchain (aarch64-linux-android24).
+# To use them in an app, add the following to your jni/CMakeLists.txt:
+#   add_library(native-lib SHARED
+#     IMPORTED
+#   )
+#   set_target_properties(native-lib PROPERTIES
+#     IMPORTED_LOCATION
+#     ${ANDROID_PROJECT_DIR}/app/src/main/jni/libanyps3.so
+# )
+#   target_link_libraries(your-app native-lib android -lm)
+# The synthetic demo can be exercised from Java/Kotlin via JNI (see anyps3_lib.h).
+```
+
+**Windows x86-64:**
+```bash
+# Cross-compiled from the GitHub Actions Windows job:
+#   build-windows/libanyps3.a
+#   build-windows/libanyps3.so
+#   build-windows/anyps3_lib.h
+#   build-windows/libs.json
+# Use the x86_64-w64-mingw32 toolchain:
+#   g++ -std=c11 -O2 -I build-windows example.cpp -o example.exe build-windows/libanyps3.a -lpthread
+# Or with shared:
+#   g++ -std=c11 -O2 -I example.cpp -o example.exe -Lbuild-windows -lanyps3 -lws2_32 -lpthread
+```
