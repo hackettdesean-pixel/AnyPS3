@@ -62,3 +62,37 @@ The guest function returns `r3=42` over four statically translated PPU
 instructions. The library contains no PS3 firmware, keys or game data;
 real bundles are produced locally from legally obtained inputs by the existing
 AnyPS3 bundle builder.
+
+## Benchmarks
+
+`benchmarks/bench_lib.c` measures the C ABI around the synthetic four-instruction
+demo: machine creation, image load, calls into the translated guest function,
+big-endian guest u32 round-trips and 4 KiB raw guest-memory copies. CI runs it
+against both `libanyps3.a` and `libanyps3.so` on GitHub-hosted runners
+(commit `4016c4f`, run `52921865110`):
+
+| Operation | Linux x86-64 (Xeon 6975P-C) | Linux AArch64 |
+|---|---|---|
+| guest call (4 PPU instructions) | 9.4 ns/call, 106.0 M calls/s | 14.5 ns/call, 69.0 M calls/s |
+| translated guest instructions | 423.9 M instr/s | 276.2 M instr/s |
+| guest big-endian u32 load+store | 6.1 ns/pair, 163.4 M pairs/s | 10.4 ns/pair, 96.1 M pairs/s |
+| 4 KiB guest byte copy | 242 MB/s each way | 161 MB/s each way |
+| machine create / destroy | 0.96 / 0.48 ms | 1.16 / 0.67 ms |
+| shared-library call | 10.3 ns/call | 14.8 ns/call |
+
+These are ABI and generated-code microbenchmarks on a trivial function, not
+game-frame performance; no real game was measured.
+
+## Platform support
+
+| Platform | Status |
+|---|---|
+| Linux x86-64 | Built, tested and benchmarked (release artifacts) |
+| Linux AArch64 | Built, tested and benchmarked (release artifacts) |
+| Android AArch64 | Static/shared libraries cross-compiled with the NDK and 16 KiB-page aligned; no APK/UI wrapper yet and not executed on a device in CI |
+| Windows x86-64 | Not supported yet: no build or CI job; runtime POSIX/Linux layer still needs a Windows port |
+| macOS / iOS | Not supported yet |
+
+Windows and Android are not interchangeable with the current Linux binaries:
+Windows needs its own executable format, calling convention and OS-layer
+adaptations, while Android uses the NDK/bionic build already present in CI.
