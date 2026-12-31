@@ -476,9 +476,9 @@ class PageEmitter:
             code.append(f"    if((pc_v>>12)==0x{inst.address >> 12:x}u)goto ppu_dispatch_local;")
             if xo == 528 and host_call:
                 code.append("    {state.steps=steps_v;state.pc=pc_v;" + ret_call('anyps3_dispatch_page(state)', continuation) +
-                            "[[gnu::musttail]] return ppu_dispatch(state);}")
+                            "ANYPS3_MUSTTAIL return ppu_dispatch(state);}")
             else:
-                code.append("    {state.steps=steps_v;state.pc=pc_v;[[gnu::musttail]] return ppu_dispatch(state);}")
+                code.append("    {state.steps=steps_v;state.pc=pc_v;ANYPS3_MUSTTAIL return ppu_dispatch(state);}")
         elif primary == 18:
             target = inst.successors[0]
             local = target in self.heads and target >> 12 == inst.address >> 12
@@ -515,14 +515,14 @@ class PageEmitter:
         def xfer(m):
             target = int(m[1], 16)
             if target >> 12 in self.pages:
-                return f"{{state.steps=steps_v;state.pc=0x{target:x};[[gnu::musttail]] return page_{target >> 12:x}(state);}}"
+                return f"{{state.steps=steps_v;state.pc=0x{target:x};ANYPS3_MUSTTAIL return page_{target >> 12:x}(state);}}"
             return f"{{pc_v=0x{target:x};goto out;}}"
         def call(m):
             target, continuation = int(m[1], 16), int(m[2], 16)
             if target >> 12 not in self.pages:
                 return xfer(m)
             callee = f"page_{target >> 12:x}(state)"
-            return f"{{state.steps=steps_v;state.pc=0x{target:x};{ret_call(callee, continuation)}[[gnu::musttail]] return {callee};}}"
+            return f"{{state.steps=steps_v;state.pc=0x{target:x};{ret_call(callee, continuation)}ANYPS3_MUSTTAIL return {callee};}}"
         for number, code in sorted(self.pages.items()):
             code['body'] = [re.sub(r'@@CALL_([0-9a-f]+)_([0-9a-f]+)@@', call, re.sub(r'@@XFER_([0-9a-f]+)@@', xfer, line))
                             for line in code['body']]

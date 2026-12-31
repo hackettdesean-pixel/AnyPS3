@@ -1353,7 +1353,11 @@ TYPES = RESERVATION_WAIT_TYPES + r'''
         for(unsigned i=0;i<limit;++i){if(i==self)continue;
             const auto seen=parallel->readers[i].section.load(std::memory_order_acquire);if(!(seen&1))continue;
             for(unsigned spins=0;parallel->readers[i].section.load(std::memory_order_acquire)==seen;)
+#if defined(__x86_64__) || defined(__i386__)
                 if(++spins>=64){std::this_thread::yield();spins=0;}else __builtin_ia32_pause();
+#else
+                if(++spins>=64){std::this_thread::yield();spins=0;}else std::this_thread::yield();
+#endif
         }
     }
     [[gnu::noinline]] void inline_leave(LocalAccess& local){

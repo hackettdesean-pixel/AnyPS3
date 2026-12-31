@@ -310,7 +310,7 @@ public:
                 write_all(fresh->fd,header.data(),header.size());slot=fresh.get();cfg.slots.push_back(std::move(fresh));
             }
             struct sigevent event{};event.sigev_notify=SIGEV_THREAD_ID;event.sigev_signo=cfg.signo;
-            event.sigev_value.sival_ptr=slot;event._sigev_un._tid=pid_t(host_tid);
+            event.sigev_value.sival_ptr=slot;event.sigev_notify_thread_id=pid_t(host_tid);
             const bool wall=(cfg.wall_roles&(1u<<unsigned(role)))!=0;
             const clockid_t clock=wall?CLOCK_MONOTONIC:CLOCK_THREAD_CPUTIME_ID;
             slot->stamp=wall || cfg.stamp_all;

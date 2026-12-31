@@ -288,6 +288,20 @@ class Program:
         else:
             spu_core, spu_functions, spu_dispatch = "", [], ""
         lines = ["// AnyPS3 AOT diagnostic program. No PPU/SPU instruction decoding occurs at runtime.",
+                 "#if defined(__clang__)",
+                 "# if defined(__has_attribute)",
+                 "#  if __has_attribute(musttail)",
+                 "#   define ANYPS3_MUSTTAIL [[clang::musttail]]",
+                 "#  endif",
+                 "# endif",
+                 "#endif",
+                 "#if !defined(ANYPS3_MUSTTAIL)",
+                 "# if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 15",
+                 "#  define ANYPS3_MUSTTAIL [[gnu::musttail]]",
+                 "# else",
+                 "#  define ANYPS3_MUSTTAIL",
+                 "# endif",
+                 "#endif",
                  "#include <cstdint>", "#include <sys/prctl.h>", "#include <cerrno>", "#include <cstring>", "#include <cstdio>", "#include <cinttypes>", "#include <set>", "#include <chrono>", "#include <optional>", "#include <atomic>", "#include <array>", "#include <thread>", SAMPLE_PROFILE_TYPES, MEMORY_CPP,
                  memory_loader(self.image), "constexpr std::uint32_t RETURN_SENTINEL = 0xfffffffc;",
                  MMAPPER_TYPES, SYNC_TYPES, EVENT_TYPES, SYSUTIL_TYPES, FS_TYPES, PAD_TYPES, HID_TYPES, AUDIO_TYPES, PRESENT_TYPES, EXECUTION_TYPES, instrument_gpu_waits(VULKAN_CPP), RSX_TYPES, SPU_TYPES, THREAD_TYPES, FS_EXT_TYPES, SYNC_EXT_TYPES, SPU_EXT_TYPES, RSX_NET_EXT_TYPES,
@@ -375,13 +389,13 @@ class Program:
         for index, run in enumerate(runs):
             low, size = run[0], run[-1] - run[0] + 1
             declarations.append(f'extern void (*const anyps3_pages_{index}[{size}])(PpuState&);')
-            dispatch.append(f'    if(page-0x{low:x}u<0x{size:x}u){{[[gnu::musttail]] return anyps3_pages_{index}[page-0x{low:x}u](state);}}')
+            dispatch.append(f'    if(page-0x{low:x}u<0x{size:x}u){{ANYPS3_MUSTTAIL return anyps3_pages_{index}[page-0x{low:x}u](state);}}')
             entries = ','.join(f'page_{p:x}' if p in pages else 'anyps3_page_missing' for p in range(low, low + size))
             tables.append(f'void (*const anyps3_pages_{index}[{size}])(PpuState&)={{{entries}}};')
-        dispatch.extend(['    [[gnu::musttail]] return anyps3_page_missing(state);', '}'])
+        dispatch.extend(['    ANYPS3_MUSTTAIL return anyps3_page_missing(state);', '}'])
         declarations.extend(dispatch)
         operations.extend(tables)
-        operations.append('[[gnu::noinline]] void anyps3_dispatch_page(PpuState& state){[[gnu::musttail]] return ppu_dispatch(state);}')
+        operations.append('[[gnu::noinline]] void anyps3_dispatch_page(PpuState& state){ANYPS3_MUSTTAIL return ppu_dispatch(state);}')
         operations.append('void anyps3_page_missing(PpuState& state){anyps3_ppu_step(state,state.pc);throw std::runtime_error("target has no statically translated block");}')
         header, lines = lines, []
         # Exclusive main-thread wall time, sampled only at engine/wait boundaries.

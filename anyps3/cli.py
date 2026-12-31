@@ -71,12 +71,18 @@ def parser() -> argparse.ArgumentParser:
     recover.add_argument("input", type=Path)
     recover.add_argument("-o", "--output", type=Path, required=True)
     recover.add_argument("--allow-partial", action="store_true")
+    libs = commands.add_parser("libs", help="Build host-native AnyPS3 runtime libraries with an isolated guest-CPU C ABI.")
+    from .native_libs import add_build_arguments
+    add_build_arguments(libs)
     return root
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
+        if args.command == "libs":
+            from .native_libs import run_build
+            return run_build(args)
         if args.command == "demo":
             write_new(args.output, make_demo())
             print(f"Created synthetic PPU ELF: {args.output}")

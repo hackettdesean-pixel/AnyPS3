@@ -79,6 +79,28 @@ struct NativeHostFaultService {
         auto& slot=service->slots[index];slot.address=address;slot.access=0;slot.origin=HostAccessContext::sample();
 #if defined(__x86_64__) && defined(REG_ERR)
         const auto error=static_cast<ucontext_t*>(context)->uc_mcontext.gregs[REG_ERR];slot.access=(error&16)?3:(error&2)?2:1;
+#elif defined(__aarch64__)
+        // AArch64 signal frames carry the faulting ESR in an optional
+        // esr_context record inside sigcontext.__reserved. Decode WnR and
+        // instruction/data abort EC; without that record keep access=0 so a
+        // raced fault is never retried with guessed permissions.
+        const auto* uc=static_cast<const ucontext_t*>(context);
+        const auto* reserved=reinterpret_cast<const unsigned char*>(uc->uc_mcontext.__reserved);
+        unsigned offset=0;unsigned long long esr=0;bool found_esr=false;
+        while(offset+8<=sizeof(uc->uc_mcontext.__reserved)){
+            std::uint32_t magic=0,size=0;
+            std::memcpy(&magic,reserved+offset,4);std::memcpy(&size,reserved+offset+4,4);
+            if(!magic || size<8 || offset+size>sizeof(uc->uc_mcontext.__reserved))break;
+            if(magic==0x45535201u && size>=16){
+                std::memcpy(&esr,reserved+offset+8,8);found_esr=true;break;
+            }
+            offset+=(size+15u)&~15u;
+        }
+        if(found_esr){
+            const auto ec=(esr>>26)&0x3fu;
+            if(ec==0x20u || ec==0x21u)slot.access=3;
+            else if(ec==0x24u || ec==0x25u)slot.access=(esr&(1ull<<6))?2:1;
+        }
 #else
         (void)context;
 #endif
