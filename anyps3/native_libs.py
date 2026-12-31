@@ -261,6 +261,7 @@ extern "C" int anyps3_lib_call(Anyps3LibMachine* machine, uint64_t code, uint64_
         state.reschedule = false;
         state.steps = 0;
         state.pc = static_cast<std::uint32_t>(code);
+        state.r[1] = UINT64_C(0xd00fff00);
         state.r[2] = toc;
         state.lr = RETURN_SENTINEL;
         for (unsigned i = 0; i < 8; ++i) state.r[3 + i] = args ? args[i] : 0;

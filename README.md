@@ -56,6 +56,7 @@ Picture → Resolution**. If something does not work, this lists what is missing
 - [App and command line](docs/manager/README.md): keys, builds, saves, settings
 - [Controllers](docs/manager/DUALSENSE.md): DualSense, motion and rumble
 - [Architecture](docs/architecture.md): how the translation and the runtime work
+- [Native libraries](docs/libs.md): build host/Android libraries with an isolated guest-CPU ABI
 - [Development](docs/development.md): checkout, demo without a game, tests
 - [Knowledge base](docs/knowledge/INDEX.md): research notes and measurements
 

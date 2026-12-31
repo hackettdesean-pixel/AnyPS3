@@ -97,3 +97,40 @@ jobs:
             build-libs/libanyps3.so
             build-libs/anyps3_lib.h
             build-libs/libs.json
+
+  android-libs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build Android AArch64 library with the NDK
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
+          if [ -z "$NDK" ] || [ ! -d "$NDK/toolchains/llvm/prebuilt/linux-x86_64" ]; then
+            NDK=$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -1)
+          fi
+          test -n "$NDK"
+          TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "$TC/aarch64-linux-android24-clang++"
+          ANYPS3_ANDROID_PAGE_SIZE_16K=1 python3 -m anyps3 libs --demo --shared -o build-android \
+            --cxx "$TC/aarch64-linux-android24-clang++" \
+            --ar "$TC/llvm-ar" --objcopy "$TC/llvm-objcopy"
+          "$TC/llvm-readelf" -h build-android/libanyps3.so | grep -E "Class:|Machine:"
+          test -f build-android/libanyps3.a
+          test -f build-android/libanyps3.so
+          test -f build-android/libs.json
+
+      - name: Upload Android library outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: anyps3-libs-android-aarch64
+          path: |
+            build-android/libanyps3.a
+            build-android/libanyps3.so
+            build-android/anyps3_lib.h
+            build-android/libs.json

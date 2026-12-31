@@ -1,0 +1,64 @@
+# Native libraries (`libs`)
+
+AnyPS3 is a static recompiler: a PS3 ELF/PRX is translated ahead of time into
+C++ and compiled for the host CPU. The `libs` target packages that generated
+runtime and translated code as a normal host library, analogous to AnyPS5's
+`libs` target, while keeping the Cell guest ABI separate from the host ABI.
+
+## What is built
+
+```bash
+python3 -m anyps3 demo -o answer42.elf
+python3 -m anyps3 libs --demo --shared -o build-libs
+# or, from an existing AnyPS3 bundle produced by anyps3.build_game:
+python3 -m anyps3 libs --bundle /path/to/bundle --shared -o build-libs
+```
+
+The output directory contains:
+
+- `libanyps3.a` — static archive with all generated helpers localized except
+  the documented C ABI.
+- `libanyps3.so` (with `--shared`) — shared object whose dynamic symbol table
+  is restricted to the same C ABI by a linker version script.
+- `anyps3_lib.h` — the stable C header.
+- `libs.json` — build identity: host architecture, compiler, API version,
+  source units and SHA-256 of every artifact.
+
+The target builds for the host architecture natively. `ubuntu-latest` produces
+x86-64; `ubuntu-24.04-arm` produces AArch64 Linux; the Android job invokes the
+same code through the AArch64 NDK toolchain and links 16 KiB-page-compatible
+binaries.
+
+## Guest/host boundary
+
+No PS3 calling convention crosses the library boundary. Host code calls C
+functions with ordinary host types; guest code keeps PPC64 big-endian
+registers, memory and stack inside `PpuState`/`GuestMemory`. The small C API
+provides machine creation, ELF loading, guest RAM mapping, raw and big-endian
+guest word access, and a `call` entry that accepts guest `r3..r10`, `code` and
+`toc` and returns the guest `r3`.
+
+The `flags` argument to `anyps3_lib_map` uses PS3 ELF `p_flags`: `1` execute,
+`2` write, `4` read (so a normal writable mapping is `6`). Guest execute+write
+is rejected as self-modifying code, matching the core runtime.
+
+Two machines are fully independent. Inside one library all non-API symbols are
+localized, so a host application can link another copy of AnyPS3 or its own
+symbols with the same internal names without collisions.
+
+## Example
+
+[`examples/lib_host_demo.c`](../examples/lib_host_demo.c) links against
+`libanyps3.a`, loads the synthetic PPU ELF and calls the translated guest
+function:
+
+```bash
+cc -std=c11 -O2 -I build-libs -c examples/lib_host_demo.c -o build-libs/host.o
+c++ build-libs/host.o build-libs/libanyps3.a -pthread -o build-libs/host
+./build-libs/host answer42.elf
+```
+
+The guest function returns `r3=42` over four statically translated PPU
+instructions. The library contains no PS3 firmware, keys or game data;
+real bundles are produced locally from legally obtained inputs by the existing
+AnyPS3 bundle builder.
